@@ -23,13 +23,26 @@ function abort(reason: string): never {
   process.exit(1);
 }
 
-function checkExcuse(line: string): { chars: number; bytes: number } {
+function checkExcuse(line: string): { chars: number; bytes: number; words: number } {
   if (line.trim() === "") {
     abort("the excuse line is blank");
   }
 
   if (line.includes("\n") || line.includes("\r")) {
     abort("the excuse must fit on one line");
+  }
+
+  // A one-liner has to fit in one breath: every word earns its place, and
+  // a line far outside a sensible word range is a sign the constant was
+  // mangled (truncated, duplicated, or pasted twice). The line as written
+  // is 17 words; 5–40 leaves room for a rewrite while catching accidents.
+  // Tokens with no letter or digit (the standalone em dash) do not count.
+  const words = line
+    .split(/\s+/)
+    .filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
+
+  if (words < 5 || words > 40) {
+    abort(`the excuse is ${words} words; a one-liner should be 5-40 words`);
   }
 
   const chars = Array.from(line).length;
@@ -44,11 +57,11 @@ function checkExcuse(line: string): { chars: number; bytes: number } {
     abort(`the excuse is ${bytes} bytes; the UTF-8 cap is ${MAX_LINE_BYTES}`);
   }
 
-  return { chars, bytes };
+  return { chars, bytes, words };
 }
 
 function main(): void {
-  const { chars, bytes } = checkExcuse(excuseLine);
+  const { chars, bytes, words } = checkExcuse(excuseLine);
 
   const targetDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   if (!existsSync(targetDir)) {
@@ -76,7 +89,7 @@ function main(): void {
   }
 
   console.log(
-    `entry.txt written to ${targetDir} (${chars} characters, ${bytes} bytes, verified byte-for-byte)`,
+    `entry.txt written to ${targetDir} (${chars} characters, ${bytes} bytes, ${words} words, verified byte-for-byte)`,
   );
 }
 
